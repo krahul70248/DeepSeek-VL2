@@ -35,6 +35,9 @@ from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import ClassNotFound, get_lexer_by_name, guess_lexer
 
+from deepseek_vl2.serve.app_modules.grounding import parse_grounding_boxes
+from deepseek_vl2.serve.app_modules.generation_utils import pil_to_base64, strip_stop_words
+
 from deepseek_vl2.serve.app_modules.presets import (
     ALREADY_CONVERTED_MARK,
     BOX2COLOR,
@@ -69,13 +72,6 @@ def configure_logger():
     logger.addHandler(file_handler)
 
     return logger
-
-
-def strip_stop_words(x, stop_words):
-    for w in stop_words:
-        if w in x:
-            return x[: x.index(w)].strip()
-    return x.strip()
 
 
 def format_output(history, text, x):
@@ -237,64 +233,22 @@ def is_variable_assigned(var_name: str) -> bool:
     return var_name in locals()
 
 
-def pil_to_base64(
-    image: Image.Image,
-    alt: str = "user upload image",
-    resize: bool = True,
-    max_size: int = MAX_IMAGE_SIZE,
-    min_size: int = MIN_IMAGE_SIZE,
-    format: str = "JPEG",
-    quality: int = 95
-) -> str:
-
-    if resize:
-        max_hw, min_hw = max(image.size), min(image.size)
-        aspect_ratio = max_hw / min_hw
-        shortest_edge = int(min(max_size / aspect_ratio, min_size, min_hw))
-        longest_edge = int(shortest_edge * aspect_ratio)
-        W, H = image.size
-        if H > W:
-            H, W = longest_edge, shortest_edge
-        else:
-            H, W = shortest_edge, longest_edge
-        image = image.resize((W, H))
-
-    buffered = io.BytesIO()
-    image.save(buffered, format=format, quality=quality)
-    img_b64_str = base64.b64encode(buffered.getvalue()).decode()
-    img_str = f'<img src="data:image/png;base64,{img_b64_str}" alt="{alt}" />'
-
-    return img_str
-
-
 def parse_ref_bbox(response, image: Image.Image):
     try:
         image = image.copy()
         image_w, image_h = image.size
         draw = ImageDraw.Draw(image)
 
-        ref = re.findall(r'<\|ref\|>.*?<\|/ref\|>', response)
-        bbox = re.findall(r'<\|det\|>.*?<\|/det\|>', response)
-        assert len(ref) == len(bbox)
-
-        if len(ref) == 0:
+        boxes = parse_grounding_boxes(response)
+        if not boxes:
             return None
 
-        boxes, labels = [], []
-        for box, label in zip(bbox, ref):
-            box = box.replace('<|det|>', '').replace('<|/det|>', '')
-            label = label.replace('<|ref|>', '').replace('<|/ref|>', '')
-            box = box[1:-1]
-            for onebox in re.findall(r'\[.*?\]', box):
-                boxes.append(eval(onebox))
-                labels.append(label)
-
-        for indice, (box, label) in enumerate(zip(boxes, labels)):
+        for indice, (label, box) in enumerate(boxes):
             box = (
-                int(box[0] / 999 * image_w),
-                int(box[1] / 999 * image_h),
-                int(box[2] / 999 * image_w),
-                int(box[3] / 999 * image_h),
+                int(box[0] / 999 * (image_w - 1)),
+                int(box[1] / 999 * (image_h - 1)),
+                int(box[2] / 999 * (image_w - 1)),
+                int(box[3] / 999 * (image_h - 1)),
             )
 
             box_color = BOX2COLOR[indice % len(BOX2COLOR.keys())]
@@ -307,7 +261,6 @@ def parse_ref_bbox(response, image: Image.Image):
             font = ImageFont.truetype("deepseek_vl2/serve/assets/simsun.ttc", size=20)
             draw.text((text_x, text_y), label, font=font, fill=text_color)
 
-        # print(f"boxes = {boxes}, labels = {labels}, re-render = {image}")
         return image
     except:
         return None

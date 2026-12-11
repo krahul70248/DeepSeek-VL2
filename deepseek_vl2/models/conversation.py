@@ -3,6 +3,7 @@ From https://github.com/lm-sys/FastChat/blob/main/fastchat/conversation.py
 """
 
 import dataclasses
+from copy import deepcopy
 from enum import IntEnum, auto
 from typing import Any, Dict, List
 
@@ -64,7 +65,7 @@ class Conversation:
                 ret = system_prompt + seps[0]
             for i, (role, message) in enumerate(self.messages):
                 if message:
-                    if role == "User":
+                    if role in (self.roles[0], "User", "user"):
                         ret += "<｜sft▁begin｜>\n" + message + self.sep #<｜sft▁begin｜>User Input<｜sft▁end｜>\nResponse<｜end▁of▁sentence｜>
                     else:
                         ret += message + self.sep2
@@ -157,8 +158,8 @@ class Conversation:
             sep_style=self.sep_style,
             sep=self.sep,
             sep2=self.sep2,
-            stop_str=self.stop_str,
-            stop_token_ids=self.stop_token_ids,
+            stop_str=deepcopy(self.stop_str),
+            stop_token_ids=deepcopy(self.stop_token_ids),
         )
 
     def dict(self):
