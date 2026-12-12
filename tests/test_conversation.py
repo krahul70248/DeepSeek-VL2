@@ -10,9 +10,25 @@ conversation = runpy.run_path(
     str(Path(__file__).resolve().parents[1] / "deepseek_vl2/models/conversation.py")
 )
 get_conv_template = conversation["get_conv_template"]
+Conversation = conversation["Conversation"]
 
 
 class DeepSeekV2PromptTests(unittest.TestCase):
+    def test_new_conversation_defaults_are_usable_and_isolated(self):
+        first = Conversation(name="custom")
+        second = Conversation(name="other")
+        self.assertEqual(tuple(first.roles), ("USER", "ASSISTANT"))
+        first.append_message(first.roles[0], "Hello")
+        first.append_message(first.roles[1], "World")
+        self.assertEqual(first.get_prompt(), "USER: Hello\nASSISTANT: World\n")
+        self.assertEqual(list(second.messages), [])
+
+    def test_copy_isolates_custom_mutable_roles(self):
+        original = Conversation(name="custom", roles=["USER", "ASSISTANT"])
+        copied = original.copy()
+        copied.roles[0] = "OTHER"
+        self.assertEqual(original.roles[0], "USER")
+
     def test_registered_roles(self):
         conv = get_conv_template("deepseekv2")
         conv.append_message(conv.roles[0], "First question")

@@ -28,9 +28,9 @@ class Conversation:
     # The system message
     system_message: str = ""
     # The names of two roles
-    roles: List[str] = (("USER", "ASSISTANT"),)
+    roles: List[str] = dataclasses.field(default_factory=lambda: ["USER", "ASSISTANT"])
     # All messages. Each item is (role, message).
-    messages: List[List[str]] = ()
+    messages: List[List[str]] = dataclasses.field(default_factory=list)
     # The number of few shot examples
     offset: int = 0
     # The separator style and configurations
@@ -41,6 +41,10 @@ class Conversation:
     stop_str: str = None
     # Stops generation if meeting any token in this list
     stop_token_ids: List[int] = None
+
+    def __post_init__(self):
+        if self.sep2 is None:
+            self.sep2 = self.sep
 
     def get_prompt(self) -> str:
         """Get the prompt for generation."""
@@ -152,7 +156,7 @@ class Conversation:
             name=self.name,
             system_template=self.system_template,
             system_message=self.system_message,
-            roles=self.roles,
+            roles=deepcopy(self.roles),
             messages=[[x, y] for x, y in self.messages],
             offset=self.offset,
             sep_style=self.sep_style,
