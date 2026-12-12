@@ -40,6 +40,24 @@ class GroundingBoxTests(unittest.TestCase):
         response = output("bad", "not JSON") + output("good", "[[2,3,4,5]]")
         self.assertEqual(parse_grounding_boxes(response), [("good", [2, 3, 4, 5])])
 
+    def test_orphan_tags_do_not_shift_or_discard_valid_pairs(self):
+        valid = output("good", "[[2,3,4,5]]")
+        orphan = "<|det|>[[30,40,60,80]]<|/det|>"
+        unmatched = "<|ref|>unfinished<|/ref|>"
+        for response in (orphan + valid, valid + unmatched,
+                         orphan + valid + unmatched,
+                         unmatched + valid):
+            with self.subTest(response=response):
+                self.assertEqual(parse_grounding_boxes(response), [("good", [2, 3, 4, 5])])
+
+    def test_partial_detection_cannot_swallow_next_complete_group(self):
+        response = "<|ref|>bad<|/ref|><|det|>[" + output("good", "[[2,3,4,5]]")
+        self.assertEqual(parse_grounding_boxes(response), [("good", [2, 3, 4, 5])])
+
+    def test_whitespace_between_reference_and_detection(self):
+        response = output("good", "[[2,3,4,5]]").replace("<|/ref|><|det|>", "<|/ref|>\n  <|det|>")
+        self.assertEqual(parse_grounding_boxes(response), [("good", [2, 3, 4, 5])])
+
 
 if __name__ == "__main__":
     unittest.main()
